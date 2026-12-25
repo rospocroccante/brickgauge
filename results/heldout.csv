@@ -1,0 +1,101 @@
+wall,bond,bricks,mortar,light,bricks_in_view,bricks_measured,joints,half_within_mm,95_percent_within_mm,over_1_mm_percent
+1000,flemish,brown,dark,shade,211,207,536,0.19,0.79,3
+1001,stretcher,dark mix,dark,shade,72,43,72,0.19,1.63,10
+1002,cross,pale,grey,sun,254,245,644,0.43,1.78,16
+1003,cross,yellow,light,sun,153,145,351,0.37,1.67,16
+1004,stretcher,mixed,light,sun,171,165,415,0.48,4.15,19
+1005,random,black,light,shade,211,204,438,0.50,1.71,24
+1006,flemish,black,grey,shade,292,288,755,0.42,1.03,6
+1007,random,red,light,shade,177,167,366,0.26,0.62,0
+1008,random,yellow,light,sun,113,102,209,0.43,0.87,3
+1009,cross,mixed,light,shade,385,377,999,0.36,1.71,14
+1010,flemish,pale,light,sun,111,102,234,0.67,2.49,26
+1011,flemish,yellow,grey,sun,99,85,195,0.42,1.31,11
+1012,random,mixed,grey,shade,213,199,425,0.36,1.30,12
+1013,stretcher,brown,sand,shade,142,139,345,0.84,1.96,37
+1014,flemish,pale,grey,shade,236,207,517,0.22,1.07,6
+1015,flemish,black,grey,shade,144,137,334,0.52,1.12,7
+1016,cross,pale,light,sun,158,116,234,0.50,1.93,25
+1017,random,dark mix,sand,sun,135,130,279,0.80,1.42,29
+1018,cross,dark mix,dark,sun,286,177,330,0.39,3.76,20
+1019,cross,yellow,light,sun,245,229,589,0.37,1.04,6
+1020,cross,mixed,dark,sun,267,258,672,0.65,2.55,31
+1021,stretcher,brown,grey,shade,189,185,472,0.28,1.07,6
+1022,random,dark mix,light,shade,152,147,308,0.37,1.09,6
+1023,random,brown,grey,sun,116,103,205,0.53,1.15,9
+1024,cross,black,grey,shade,243,236,612,0.38,1.29,10
+1025,flemish,mixed,sand,sun,135,126,298,0.59,2.41,31
+1026,flemish,pale,light,sun,258,214,468,0.49,3.16,25
+1027,flemish,pale,light,sun,189,152,291,0.61,2.50,38
+1028,cross,pale,sand,shade,171,161,397,0.25,1.08,7
+1029,random,black,sand,sun,247,242,527,0.94,2.28,46
+1030,stretcher,yellow,light,sun,108,101,241,0.20,0.65,1
+1031,random,dark mix,dark,shade,89,75,124,0.24,1.00,6
+1032,stretcher,yellow,sand,sun,128,111,259,0.73,1.72,29
+1033,random,pale,sand,shade,168,155,319,0.21,1.02,5
+1034,stretcher,pale,sand,shade,186,169,412,1.86,4.63,81
+1035,cross,brown,grey,sun,220,207,530,0.44,1.51,16
+1036,random,yellow,grey,sun,169,161,360,0.23,0.90,4
+1037,cross,yellow,grey,shade,161,155,378,0.22,0.64,1
+1038,stretcher,black,grey,sun,148,144,357,0.31,1.02,5
+1039,cross,black,sand,sun,173,159,391,1.19,1.92,59
+1040,random,yellow,sand,sun,178,161,328,0.98,2.74,49
+1041,cross,dark mix,sand,sun,268,249,633,0.86,2.46,39
+1042,cross,mixed,grey,sun,163,153,375,0.27,1.23,7
+1043,stretcher,pale,light,shade,90,66,123,0.24,1.30,8
+1044,random,brown,light,sun,115,106,217,0.46,0.94,4
+1045,cross,pale,sand,shade,180,161,396,0.13,0.45,1
+1046,random,red,light,shade,108,99,189,0.39,0.87,4
+1047,cross,red,dark,shade,241,235,615,0.42,1.70,18
+1048,stretcher,mixed,dark,shade,60,58,125,0.27,0.76,2
+1049,flemish,dark mix,grey,sun,167,157,390,0.48,2.01,24
+1050,cross,yellow,grey,shade,119,110,258,0.23,0.62,1
+1051,stretcher,red,sand,sun,159,149,373,0.53,1.48,17
+1052,cross,pale,grey,sun,191,180,440,0.17,0.76,3
+1053,cross,yellow,sand,sun,318,311,819,0.58,2.06,26
+1054,random,yellow,light,shade,124,117,256,0.20,0.69,4
+1055,stretcher,black,sand,sun,134,131,322,3.28,3.75,90
+1056,stretcher,pale,sand,shade,122,108,248,0.47,2.08,24
+1057,cross,mixed,grey,sun,344,323,833,0.25,1.84,10
+1058,stretcher,dark mix,light,shade,217,205,529,0.29,0.44,0
+1059,cross,pale,grey,shade,309,297,784,0.20,0.85,4
+1060,stretcher,red,sand,shade,187,181,468,0.35,0.74,2
+1061,flemish,dark mix,dark,shade,250,213,517,0.23,1.64,10
+1062,stretcher,mixed,dark,shade,92,91,216,0.32,0.97,5
+1063,random,yellow,sand,sun,108,97,192,0.44,1.85,25
+1064,cross,mixed,grey,shade,296,288,758,0.27,1.15,7
+1065,stretcher,dark mix,sand,sun,89,80,183,0.38,0.70,0
+1066,flemish,dark mix,grey,sun,149,144,345,0.54,1.79,24
+1067,random,red,sand,sun,197,195,442,0.33,1.09,7
+1068,random,red,sand,shade,143,138,297,0.36,1.41,11
+1069,random,black,sand,sun,141,130,258,1.47,2.03,69
+1070,random,red,light,shade,128,125,266,0.27,1.18,8
+1071,random,mixed,light,shade,177,169,360,0.43,1.52,16
+1072,flemish,mixed,dark,shade,244,235,607,0.36,1.47,12
+1073,random,black,grey,shade,103,92,178,0.24,0.67,1
+1074,cross,black,sand,shade,162,158,396,0.36,1.19,8
+1075,random,dark mix,sand,shade,274,266,633,0.25,0.98,5
+1076,stretcher,black,grey,shade,64,44,74,0.49,3.85,22
+1077,stretcher,mixed,sand,shade,177,171,435,0.33,1.16,8
+1078,stretcher,dark mix,sand,shade,143,141,357,0.38,0.94,3
+1079,random,red,sand,shade,176,164,357,0.53,1.40,10
+1080,random,pale,sand,shade,236,221,494,0.17,0.60,1
+1081,random,pale,grey,shade,142,135,291,0.36,1.32,10
+1082,cross,pale,dark,sun,346,330,862,0.31,1.20,8
+1083,random,black,grey,sun,138,134,302,0.70,0.92,1
+1084,stretcher,brown,sand,sun,171,162,405,0.48,1.07,7
+1085,cross,black,sand,shade,277,267,702,0.28,1.56,10
+1086,stretcher,mixed,sand,shade,159,153,388,0.32,0.69,2
+1087,stretcher,black,grey,sun,170,162,410,0.37,1.88,19
+1088,stretcher,red,dark,sun,156,149,375,0.32,1.16,8
+1089,random,brown,light,shade,121,118,256,0.52,1.30,10
+1090,stretcher,yellow,dark,sun,214,204,520,0.39,1.35,11
+1091,stretcher,pale,light,sun,160,82,137,0.45,1.87,22
+1092,cross,dark mix,light,shade,257,242,632,0.46,1.17,8
+1093,flemish,dark mix,dark,sun,298,196,420,0.48,1.62,17
+1094,stretcher,pale,dark,sun,62,57,120,0.49,0.75,2
+1095,cross,red,grey,shade,177,168,420,0.33,1.43,11
+1096,random,black,sand,shade,222,217,465,0.32,1.10,7
+1097,flemish,red,grey,shade,164,157,385,0.32,1.94,15
+1098,cross,black,dark,sun,334,168,218,1.37,4.25,61
+1099,flemish,brown,light,sun,225,220,570,0.29,0.94,4
