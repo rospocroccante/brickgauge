@@ -1,0 +1,208 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Synchronised folders */
+		B00000000000000000000010 /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				B00000000000000000000013 /* Info.plist is not a resource */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		B00000000000000000000011 /* Tests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		B00000000000000000000012 /* DJIWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = DJIWidget;
+			path = DJI/DJIWidget/DJIWidget;
+			sourceTree = "<group>";
+		};
+		B00000000000000000000013 /* Info.plist is not a resource */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = B00000000000000000000030 /* Brickgauge */;
+		};
+
+/* Files and groups */
+		B00000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				B00000000000000000000003 /* Brickgauge.xcconfig */,
+				B00000000000000000000010 /* App */,
+				B00000000000000000000011 /* Tests */,
+				B00000000000000000000012 /* DJIWidget */,
+				B00000000000000000000002 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B00000000000000000000002 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B00000000000000000000004 /* Brickgauge.app */,
+				B00000000000000000000005 /* BrickgaugeTests.xctest */,
+				B00000000000000000000006 /* libDJIWidget.a */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		B00000000000000000000003 /* Brickgauge.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Brickgauge.xcconfig; sourceTree = "<group>"; };
+		B00000000000000000000004 /* Brickgauge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Brickgauge.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B00000000000000000000005 /* BrickgaugeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BrickgaugeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B00000000000000000000006 /* libDJIWidget.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libDJIWidget.a; sourceTree = BUILT_PRODUCTS_DIR; };
+
+/* Build phases */
+		B00000000000000000000020 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B00000000000000000000021 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B00000000000000000000022 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B00000000000000000000023 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B00000000000000000000024 /* Check the DJI folder */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			name = "Check the DJI folder";
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "[ \"$PLATFORM_NAME\" = iphoneos ] || exit 0\nfor needed in iOS_Mobile_SDK/DJISDK.framework DJIWidget/FFmpeg/FFmpeg.framework Headers/DJIWidget; do\n    if [ ! -e \"$SRCROOT/DJI/$needed\" ]; then\n        echo \"error: phone/DJI/$needed is missing. Run phone/get-dji.sh once, then build again.\"\n        exit 1\n    fi\ndone\n";
+		};
+		B00000000000000000000025 /* Embed the DJI frameworks */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			name = "Embed the DJI frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\n[ \"$PLATFORM_NAME\" = iphoneos ] || exit 0\nfolder=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH\"\nmkdir -p \"$folder\"\nfor source in iOS_Mobile_SDK/DJISDK.framework DJIWidget/FFmpeg/FFmpeg.framework; do\n    name=\"$(basename \"$source\" .framework)\"\n    copy=\"$folder/$name.framework\"\n    rsync -a --delete --exclude Headers --exclude Modules --exclude strip-frameworks.sh \"$SRCROOT/DJI/$source\" \"$folder/\"\n    if lipo -archs \"$copy/$name\" | grep -qw x86_64; then\n        lipo \"$copy/$name\" -remove x86_64 -output \"$copy/$name\"\n    fi\n    if [ \"${CODE_SIGNING_ALLOWED:-YES}\" != NO ] && [ -n \"$EXPANDED_CODE_SIGN_IDENTITY\" ]; then\n        codesign --force --sign \"$EXPANDED_CODE_SIGN_IDENTITY\" --preserve-metadata=identifier,entitlements \"$copy\"\n    fi\ndone\n";
+		};
+
+/* Targets */
+		B00000000000000000000030 /* Brickgauge */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B00000000000000000000050;
+			buildPhases = (
+				B00000000000000000000020 /* Sources */,
+				B00000000000000000000021 /* Resources */,
+				B00000000000000000000025 /* Embed the DJI frameworks */,
+			);
+			buildRules = ();
+			dependencies = (
+				B00000000000000000000040 /* DJIWidget */,
+			);
+			fileSystemSynchronizedGroups = (
+				B00000000000000000000010 /* App */,
+			);
+			name = Brickgauge;
+			productName = Brickgauge;
+			productReference = B00000000000000000000004 /* Brickgauge.app */;
+			productType = "com.apple.product-type.application";
+		};
+		B00000000000000000000031 /* BrickgaugeTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B00000000000000000000051;
+			buildPhases = (
+				B00000000000000000000022 /* Sources */,
+			);
+			buildRules = ();
+			dependencies = (
+				B00000000000000000000041 /* Brickgauge */,
+			);
+			fileSystemSynchronizedGroups = (
+				B00000000000000000000011 /* Tests */,
+			);
+			name = BrickgaugeTests;
+			productName = BrickgaugeTests;
+			productReference = B00000000000000000000005 /* BrickgaugeTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		B00000000000000000000032 /* DJIWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B00000000000000000000052;
+			buildPhases = (
+				B00000000000000000000024 /* Check the DJI folder */,
+				B00000000000000000000023 /* Sources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (
+				B00000000000000000000012 /* DJIWidget */,
+			);
+			name = DJIWidget;
+			productName = DJIWidget;
+			productReference = B00000000000000000000006 /* libDJIWidget.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+		B00000000000000000000040 /* DJIWidget */ = {isa = PBXTargetDependency; platformFilter = ios; target = B00000000000000000000032 /* DJIWidget */; targetProxy = B00000000000000000000042; };
+		B00000000000000000000041 /* Brickgauge */ = {isa = PBXTargetDependency; target = B00000000000000000000030 /* Brickgauge */; targetProxy = B00000000000000000000043; };
+		B00000000000000000000042 = {isa = PBXContainerItemProxy; containerPortal = B00000000000000000000000 /* Project */; proxyType = 1; remoteGlobalIDString = B00000000000000000000032; remoteInfo = DJIWidget; };
+		B00000000000000000000043 = {isa = PBXContainerItemProxy; containerPortal = B00000000000000000000000 /* Project */; proxyType = 1; remoteGlobalIDString = B00000000000000000000030; remoteInfo = Brickgauge; };
+
+/* Build settings */
+		B00000000000000000000060 /* Debug, project */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B00000000000000000000003 /* Brickgauge.xcconfig */;
+			buildSettings = {
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		B00000000000000000000061 /* Release, project */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B00000000000000000000003 /* Brickgauge.xcconfig */;
+			buildSettings = {
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		B00000000000000000000062 /* Debug, app */ = {isa = XCBuildConfiguration; buildSettings = { INFOPLIST_FILE = App/Info.plist; PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_IDENTIFIER)"; PRODUCT_NAME = Brickgauge; "OTHER_LDFLAGS[sdk=iphoneos*]" = "-ObjC -framework DJISDK -framework FFmpeg -lDJIWidget"; }; name = Debug; };
+		B00000000000000000000063 /* Release, app */ = {isa = XCBuildConfiguration; buildSettings = { INFOPLIST_FILE = App/Info.plist; PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_IDENTIFIER)"; PRODUCT_NAME = Brickgauge; "OTHER_LDFLAGS[sdk=iphoneos*]" = "-ObjC -framework DJISDK -framework FFmpeg -lDJIWidget"; }; name = Release; };
+		B00000000000000000000064 /* Debug, tests */ = {isa = XCBuildConfiguration; buildSettings = { BUNDLE_LOADER = "$(TEST_HOST)"; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_IDENTIFIER).tests"; PRODUCT_NAME = BrickgaugeTests; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Brickgauge.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Brickgauge"; }; name = Debug; };
+		B00000000000000000000065 /* Release, tests */ = {isa = XCBuildConfiguration; buildSettings = { BUNDLE_LOADER = "$(TEST_HOST)"; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_IDENTIFIER).tests"; PRODUCT_NAME = BrickgaugeTests; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Brickgauge.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Brickgauge"; }; name = Release; };
+		B00000000000000000000066 /* Debug, widget */ = {isa = XCBuildConfiguration; buildSettings = { "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]" = "*"; GCC_PREFIX_HEADER = DJI/DJIWidget/DJIWidget/DJIWidgetPrefix.pch; GCC_WARN_INHIBIT_ALL_WARNINGS = YES; "HEADER_SEARCH_PATHS[sdk=iphoneos*]" = "$(inherited) \"$(DJI)/Headers/DJIWidget\""; PRODUCT_NAME = DJIWidget; SUPPORTS_MACCATALYST = NO; }; name = Debug; };
+		B00000000000000000000067 /* Release, widget */ = {isa = XCBuildConfiguration; buildSettings = { "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]" = "*"; GCC_PREFIX_HEADER = DJI/DJIWidget/DJIWidget/DJIWidgetPrefix.pch; GCC_WARN_INHIBIT_ALL_WARNINGS = YES; "HEADER_SEARCH_PATHS[sdk=iphoneos*]" = "$(inherited) \"$(DJI)/Headers/DJIWidget\""; PRODUCT_NAME = DJIWidget; SUPPORTS_MACCATALYST = NO; }; name = Release; };
+		B00000000000000000000053 = {isa = XCConfigurationList; buildConfigurations = (B00000000000000000000060, B00000000000000000000061, ); defaultConfigurationName = Release; };
+		B00000000000000000000050 = {isa = XCConfigurationList; buildConfigurations = (B00000000000000000000062, B00000000000000000000063, ); defaultConfigurationName = Release; };
+		B00000000000000000000051 = {isa = XCConfigurationList; buildConfigurations = (B00000000000000000000064, B00000000000000000000065, ); defaultConfigurationName = Release; };
+		B00000000000000000000052 = {isa = XCConfigurationList; buildConfigurations = (B00000000000000000000066, B00000000000000000000067, ); defaultConfigurationName = Release; };
+
+		B00000000000000000000000 /* Project */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2610;
+				TargetAttributes = {
+					B00000000000000000000031 = {TestTargetID = B00000000000000000000030; };
+				};
+			};
+			buildConfigurationList = B00000000000000000000053;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base, );
+			mainGroup = B00000000000000000000001;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = B00000000000000000000002 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B00000000000000000000030 /* Brickgauge */,
+				B00000000000000000000031 /* BrickgaugeTests */,
+				B00000000000000000000032 /* DJIWidget */,
+			);
+		};
+	};
+	rootObject = B00000000000000000000000 /* Project */;
+}

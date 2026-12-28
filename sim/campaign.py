@@ -1,9 +1,10 @@
 """Draws many different walls, measures them from their photos and counts the errors.
 
-    python -m sim.campaign 1000 1100 --jobs 4 --out out/campaign
+    python -m sim.campaign 1200 1300 --jobs 4 --out out/campaign
 
 Each number is a different wall: bond, colours, joints, light, camera and phone all change.
-Numbers below 1000 were used to build and tune the program. Numbers from 1000 on were not.
+Numbers 1200 to 1299 were kept for the table in the README. The others may have been used to build
+and tune the program.
 """
 
 import argparse
@@ -12,14 +13,14 @@ import json
 import os
 import pathlib
 import time
-from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
-from brickgauge.measure import CannotMeasure, measure
+from brickgauge.measure import CannotMeasure, Measured, measure
 from brickgauge.photo import to_linear
 from brickgauge.sheet import CENTRE, PER_MM, draw_page
 from brickgauge.wall import Brick, find_faults, out_of_line
+from brickgauge.whole import workers
 from sim import photo, wall
 from sim.compare import compare, drawn_bricks
 
@@ -104,7 +105,7 @@ def take(number: int):
     left, right, top, bottom = photo.footprint(shot, 0, 0)
     drawn = wall.draw_up(spec, left - 60, right + 60, top - 60, bottom + 60, rng)
     placed = photo.Placed(*sheet, draw_page(), PER_MM, CENTRE)
-    picture = photo.photograph(drawn, shot, look, placed, rng)
+    picture = photo.photograph(photo.paint(drawn, look, placed, rng), shot, rng)
     jpeg = cv2.imencode(".jpg", picture[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, shot.quality])[1]
     picture = cv2.imdecode(jpeg, cv2.IMREAD_COLOR)[..., ::-1]
     known = shot.focal * (1 + rng.normal(0, 0.01))  # phones round the focal length they report
@@ -133,12 +134,19 @@ def run(number: int) -> dict:
     except CannotMeasure as reason:
         return result | {"failed": str(reason)}
     result["seconds"] = time.perf_counter() - start
-    seen = compare(found.bricks, drawn, sheet)
-    view = whole_bricks(drawn, shot, sheet)
+    return result | against(found, drawn, whole_bricks(drawn, shot, sheet), sheet)
+
+
+def against(found: Measured, drawn: wall.DrawnWall, view: list[Brick], sheet) -> dict:
+    """What there is to count once the measured wall lies over the drawn one.
+
+    `view` holds the bricks that there were to measure.
+    """
+    seen = compare(found.bricks, drawn, sheet, found.joints)
     truth = out_of_line(view)
     off = {fault.brick for fault in find_faults(view, LIMIT)}
     marked = {seen["match"].get(fault.brick) for fault in find_faults(found.bricks, LIMIT)}
-    result |= {
+    return {
         "bricks": len(found.bricks),
         "scale": seen["scale"],
         "ghosts": seen["ghost_bricks"],
@@ -153,26 +161,28 @@ def run(number: int) -> dict:
         "angle": seen["size"][:, 2].round(4).tolist(),
         "size": seen["size"][:, :2].round(3).tolist(),
     }
-    return result
 
 
 def whole_bricks(drawn, shot, sheet) -> list[Brick]:
     """The bricks that are entirely in the photo and clear of the sheet."""
     to_camera = np.linalg.inv(photo.pose(shot, 0, 0))
-    turn = np.radians(sheet[2])
     whole = []
     for brick in drawn_bricks(drawn):
-        corners = brick.corners()
-        p = np.c_[corners, np.ones(4)] @ to_camera.T
+        p = np.c_[brick.corners(), np.ones(4)] @ to_camera.T
         p = p[:, :2] / p[:, 2:]
         p = p * (1 + shot.k1 * (p**2).sum(1, keepdims=True)) * shot.focal
-        away = np.concatenate([corners, corners.mean(0)[None]]) - sheet[:2]
-        u = away @ [np.cos(turn), np.sin(turn)] + CENTRE[0]
-        v = away @ [-np.sin(turn), np.cos(turn)] + CENTRE[1]
-        hidden = u.min() < 210 and u.max() > 0 and v.min() < 297 and v.max() > 0
-        if not hidden and (np.abs(p) < np.array(shot.size) / 2 - 25).all():
+        if (np.abs(p) < np.array(shot.size) / 2 - 25).all() and not hidden(brick, sheet):
             whole.append(brick)
     return whole
+
+
+def hidden(brick: Brick, sheet) -> bool:
+    """Does the printed sheet cover a part of this brick?"""
+    corners, turn = brick.corners(), np.radians(sheet[2])
+    away = np.concatenate([corners, corners.mean(0)[None]]) - sheet[:2]
+    u = away @ [np.cos(turn), np.sin(turn)] + CENTRE[0]
+    v = away @ [-np.sin(turn), np.cos(turn)] + CENTRE[1]
+    return u.min() < 210 and u.max() > 0 and v.min() < 297 and v.max() > 0
 
 
 def errors(results: list[dict], *kinds: str) -> np.ndarray:
@@ -275,7 +285,7 @@ def main() -> None:
     for name in ("NUMBA_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
         os.environ[name] = threads
     results = []
-    with ProcessPoolExecutor(options.jobs) as pool:
+    with workers(options.jobs) as pool:
         for r in pool.map(run, range(options.first, options.last)):
             results.append(r)
             print(line(r), flush=True)

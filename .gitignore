@@ -6,3 +6,6 @@ __pycache__/
 .DS_Store
 dist/
 out/
+phone/DJI/
+phone/Local.xcconfig
+xcuserdata/

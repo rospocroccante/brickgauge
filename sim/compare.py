@@ -2,16 +2,22 @@
 
 import numpy as np
 
-from brickgauge.wall import Brick, joints_between
+from brickgauge.wall import Brick, Joint, joints_between
 from sim.wall import DrawnWall
 
 
 def drawn_bricks(wall: DrawnWall) -> list[Brick]:
+    """Counted from the top and from the left. Those at the ends of the wall are cut off there."""
+    left, right, top, bottom = wall.ends
     bricks = []
     for course in np.unique(wall.course):
         row = wall.boxes[wall.course == course]
-        for number, box in enumerate(row[np.argsort(row[:, 0])]):
-            bricks.append(Brick(int(course), number, *map(float, box)))
+        for number, (x, y, width, height, angle) in enumerate(row[np.argsort(row[:, 0])]):
+            x0, x1 = np.clip([x - width / 2, x + width / 2], left, right)
+            y0, y1 = np.clip([y - height / 2, y + height / 2], top, bottom)
+            if x1 > x0 and y1 > y0:
+                sides = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, angle
+                bricks.append(Brick(int(course), number, *map(float, sides)))
     return bricks
 
 
@@ -28,7 +34,12 @@ def lay_over(a: np.ndarray, b: np.ndarray):
     return turn, shift, float(stretch.sum() / (u[keep] ** 2).sum())
 
 
-def compare(bricks: list[Brick], wall: DrawnWall, sheet: tuple[float, float, float]) -> dict:
+def compare(
+    bricks: list[Brick],
+    wall: DrawnWall,
+    sheet: tuple[float, float, float],
+    joints: list[Joint] | None = None,
+) -> dict:
     """Pairs bricks and joints and lists the differences, measured minus drawn."""
     truth = drawn_bricks(wall)
     places = np.array([[b.x, b.y] for b in truth])
@@ -46,7 +57,7 @@ def compare(bricks: list[Brick], wall: DrawnWall, sheet: tuple[float, float, flo
     match = {bricks[i]: truth[j] for i, j in pairs}
     drawn = {(j.first, j.second): j for j in joints_between(truth)}
     bed, perpend, ghosts = [], [], 0
-    for joint in joints_between(bricks):
+    for joint in joints or joints_between(bricks):
         key = (match.get(joint.first), match.get(joint.second))
         if key not in drawn:
             ghosts += 1

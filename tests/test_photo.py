@@ -32,6 +32,13 @@ def test_a_file_without_focal_length_says_so(tmp_path):
     assert not stated
 
 
+def test_a_result_is_not_taken_for_a_photo(tmp_path):
+    save(tmp_path / "wall.jpg", 160, 120, film=26)
+    photo.save_result(Image.open(tmp_path / "wall.jpg"), tmp_path / "wall-marked.jpg")
+    assert not photo.is_result(tmp_path / "wall.jpg")
+    assert photo.is_result(tmp_path / "wall-marked.jpg")
+
+
 def test_a_photo_taken_upright_is_turned(tmp_path):
     save(tmp_path / "wall.jpg", 1600, 1200, film=26, turned=6)
     picture, _, _ = photo.load(tmp_path / "wall.jpg")

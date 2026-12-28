@@ -19,6 +19,15 @@ def test_the_sheet_alone_tells_where_the_camera_is():
     assert seen.turn == pytest.approx(straight.turn, abs=2e-3)
 
 
+def test_a_wall_with_very_many_joints_can_be_looked_at():
+    photo = np.tile(np.arange(400, dtype=np.float32)[None, :, None], (300, 1, 3))
+    camera = Camera((400, 300), 400, distance=400.0)
+    x = np.linspace(-150, 150, 70000)[:, None]
+    seen = camera.look(photo, x, np.zeros((70000, 16)))
+    assert seen.shape == (70000, 16, 3)
+    assert seen[:, 5, 0] == pytest.approx(x[:, 0] + 199.5, abs=0.06)
+
+
 def test_a_sheet_printed_too_small_is_put_right_by_its_real_size():
     crosses = SLANTED.to_photo(CROSSES * 0.97).astype(np.float32)
     seen = from_sheet(crosses, SLANTED.size, SLANTED.focal, across=ACROSS * 0.97)

@@ -1,0 +1,5 @@
+// Copy this file to Local.xcconfig, which git ignores, and fill in the three lines.
+// DJI ties the key to the bundle identifier: they must match.
+BUNDLE_IDENTIFIER = org.example.brickgauge
+DJI_KEY =
+APPLE_TEAM =

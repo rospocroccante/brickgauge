@@ -33,6 +33,7 @@ class Shot:
     contrast: float = 0.15
     falloff: float = 0.15  # darker corners and a slope of light across the wall
     quality: int = 92
+    smear: tuple[float, float] = (0.0, 0.0)  # pixels by which the picture moves while it is taken
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,7 @@ class Look:
     hollow: float = 0.4  # how much darker a deep joint gets at its edges
     corner: float = 2.0  # radius of the brick corners
     smear: float = 2.0  # mortar left on the edges of the bricks
+    around: tuple = (92, 106, 82)  # what is seen past the ends of the wall
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,20 @@ class Placed:
     centre: tuple[float, float]  # middle of the crosses on the page, millimetres
 
 
+@dataclass(frozen=True)
+class Painted:
+    """A drawn wall with its colours and its sheet: the same thing in every photo of it."""
+
+    wall: DrawnWall
+    look: Look
+    placed: Placed
+    paint: np.ndarray  # linear colour of each brick
+    shift: np.ndarray  # which part of the tiles each brick wears
+    tiles: np.ndarray  # noise: fine, finer, coarse
+    grid: np.ndarray  # see `lookup`
+    origin: np.ndarray
+
+
 def linear(srgb):
     c = np.asarray(srgb, float) / 255
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
@@ -72,8 +88,8 @@ def encode(lin):
     return np.where(lin <= 0.0031308, lin * 12.92, 1.055 * lin ** (1 / 2.4) - 0.055)
 
 
-def pose(shot: Shot, x: float, y: float) -> np.ndarray:
-    """Matrix from undistorted camera directions to points of the wall, looking at (x, y)."""
+def stand(shot: Shot, x: float, y: float) -> tuple[np.ndarray, np.ndarray]:
+    """Rotation from wall to camera and place of the camera (z is negative), looking at (x, y)."""
     yaw, pitch, roll = np.radians([shot.yaw, shot.pitch, shot.roll])
     turn = (
         cv2.Rodrigues(np.array([0, 0, roll]))[0]
@@ -81,9 +97,13 @@ def pose(shot: Shot, x: float, y: float) -> np.ndarray:
         @ cv2.Rodrigues(np.array([0, yaw, 0]))[0]
     )
     distance = shot.width * shot.focal / shot.size[0]
-    eye = np.array([x, y, 0]) - turn.T @ np.array([0, 0, distance])
-    wall_to_camera = np.column_stack([turn[:, 0], turn[:, 1], -turn @ eye])
-    return np.linalg.inv(wall_to_camera)
+    return turn, np.array([x, y, 0]) - turn.T @ np.array([0, 0, distance])
+
+
+def pose(shot: Shot, x: float, y: float) -> np.ndarray:
+    """Matrix from undistorted camera directions to points of the wall, looking at (x, y)."""
+    turn, eye = stand(shot, x, y)
+    return np.linalg.inv(np.column_stack([turn[:, 0], turn[:, 1], -turn @ eye]))
 
 
 def footprint(shot: Shot, x: float, y: float) -> tuple[float, float, float, float]:
@@ -171,7 +191,24 @@ def _hit(x, y, grid, origin, box, rough, radius):
 
 @nb.njit(parallel=True, cache=True)
 def _trace(
-    out, matrix, lens, grid, origin, box, rough, paint, shift, tiles, look, mortar, sheet, page
+    out,
+    matrix,
+    eye,
+    lens,
+    grid,
+    origin,
+    box,
+    rough,
+    paint,
+    shift,
+    tiles,
+    look,
+    mortar,
+    sheet,
+    page,
+    waves,
+    ends,
+    around,
 ):
     height, width = out.shape[:2]
     focal, k1, k2 = lens
@@ -192,6 +229,21 @@ def _trace(
                     z = matrix[2, 0] * u + matrix[2, 1] * v + matrix[2, 2]
                     x = (matrix[0, 0] * u + matrix[0, 1] * v + matrix[0, 2]) / z
                     y = (matrix[1, 0] * u + matrix[1, 1] * v + matrix[1, 2]) / z
+
+                    # How far the line of sight moves sideways for each millimetre of depth.
+                    sx, sy = (x - eye[0]) / -eye[2], (y - eye[1]) / -eye[2]
+                    bulge = 0.0
+                    for k in range(len(waves)):
+                        bulge += waves[k, 0] * np.sin(
+                            waves[k, 1] * x + waves[k, 2] * y + waves[k, 3]
+                        )
+                    x, y = x - sx * bulge, y - sy * bulge
+
+                    if x < ends[0] or x > ends[1] or y < ends[2] or y > ends[3]:
+                        far = tiles[2, int(y / 3) & mask, int(x / 3) & mask]
+                        near = tiles[0, int(y) & mask, int(x) & mask]
+                        total += around * max(1 + 0.35 * far + 0.2 * near, 0.05)
+                        continue
 
                     dx, dy = x - sheet[0], y - sheet[1]
                     px = (sheet[2] * dx + sheet[3] * dy + sheet[4]) * sheet[6]
@@ -215,62 +267,80 @@ def _trace(
                             slope = (-sun_y, sun_y, -sun_x, sun_x)[side]
                             shade *= 1 + (1 - d / radius) * (0.45 * sun * slope - 0.06)
                         total += paint[n] * max(shade, 0.05)
-                    else:
-                        lit = 1.0
-                        if recess > 0:
-                            for step in range(1, 5):
-                                f = recess * step / 4
-                                if (
-                                    _hit(
-                                        x + sun_x * f,
-                                        y + sun_y * f,
-                                        grid,
-                                        origin,
-                                        box,
-                                        rough,
-                                        radius,
-                                    )[1]
-                                    > 0
-                                ):
-                                    lit = 0.0
-                                    break
-                        dim = 1 - hollow * min(recess / 3, 1.5) * np.exp(d / (0.9 * recess + 0.1))
-                        grain = (
-                            1
-                            + 0.10 * tiles[1, ty & mask, tx & mask]
-                            + 0.05 * tiles[0, ty & mask, tx & mask]
+                        continue
+
+                    # Into the joint: the line of sight ends on the side of a brick or on mortar.
+                    deep = 0.0
+                    for step in range(1, 5):
+                        if recess == 0:
+                            break
+                        deep = recess * step / 4
+                        n, d, side = _hit(
+                            x + sx * deep, y + sy * deep, grid, origin, box, rough, radius
                         )
-                        total += mortar * grain * ((1 - sun) * dim + sun * lit)
+                        if d > 0:
+                            break
+                    x, y = x + sx * deep, y + sy * deep
+                    tx, ty = int(x * 2), int(y * 2)
+                    dim = 1 - hollow * min(recess / 3, 1.5) * np.exp(
+                        min(d, 0) / (0.9 * recess + 0.1)
+                    )
+                    if d > 0:
+                        slope = (-sun_y, sun_y, -sun_x, sun_x)[side]
+                        ax, ay = (tx + shift[n, 0]) & mask, (ty + shift[n, 1]) & mask
+                        shade = 1 + texture * 0.7 * tiles[1, ay, ax]
+                        shade *= (1 - sun) * (1 - (1 - dim) * deep / recess) + sun * max(slope, 0)
+                        total += paint[n] * max(shade, 0.05)
+                        continue
+                    lit = 1.0
+                    for step in range(1, 5):
+                        f = deep * step / 4
+                        if (
+                            deep > 0
+                            and _hit(
+                                x + sun_x * f, y + sun_y * f, grid, origin, box, rough, radius
+                            )[1]
+                            > 0
+                        ):
+                            lit = 0.0
+                            break
+                    grain = (
+                        1
+                        + 0.10 * tiles[1, ty & mask, tx & mask]
+                        + 0.05 * tiles[0, ty & mask, tx & mask]
+                    )
+                    total += mortar * grain * ((1 - sun) * dim + sun * lit)
             out[i, j] = total / 4
 
 
-def photograph(wall: DrawnWall, shot: Shot, look: Look, placed: Placed, rng) -> np.ndarray:
-    """An 8-bit sRGB photo, height x width x 3."""
+def paint(wall: DrawnWall, look: Look, placed: Placed, rng) -> Painted:
     n = len(wall.boxes)
-    grid, origin = lookup(wall)
-    turn = np.radians(wall.boxes[:, 4])
-    box = np.column_stack([wall.boxes[:, :2], wall.boxes[:, 2:4] / 2, np.cos(turn), np.sin(turn)])
     base = linear(look.bricks)[rng.integers(len(look.bricks), size=n)]
-    paint = base * np.exp(
+    colour = base * np.exp(
         rng.normal(0, look.spread, (n, 1)) + rng.normal(0, look.spread / 4, (n, 3))
     )
     tiles = np.stack([noise_tile(rng, 1.2), noise_tile(rng, 0.3, 2.0), noise_tile(rng, 0.8, 22.0)])
-    tilt = np.radians(placed.angle)
-    sheet = np.array(
-        [placed.x, placed.y, np.cos(tilt), np.sin(tilt), *placed.centre, placed.per_mm]
-    )
+    shift = rng.integers(TILE, size=(n, 2))
+    return Painted(wall, look, placed, colour, shift, tiles, *lookup(wall))
+
+
+def photograph(painted: Painted, shot: Shot, rng, at=(0.0, 0.0)) -> np.ndarray:
+    """An 8-bit sRGB photo, height x width x 3, by a camera that looks at a point of the wall."""
+    wall, look, placed = painted.wall, painted.look, painted.placed
+    turn, tilt = np.radians(wall.boxes[:, 4]), np.radians(placed.angle)
     out = np.empty((shot.size[1], shot.size[0], 3), np.float32)
     _trace(
         out,
-        pose(shot, 0, 0),
+        pose(shot, *at),
+        stand(shot, *at)[1],
         np.array([shot.focal, shot.k1, shot.k2]),
-        grid,
-        origin,
-        box,
+        painted.grid,
+        painted.origin,
+        np.column_stack([wall.boxes[:, :2], wall.boxes[:, 2:4] / 2, np.cos(turn), np.sin(turn)]),
         wall.rough,
-        paint,
-        rng.integers(TILE, size=(n, 2)),
-        tiles,
+        painted.paint,
+        painted.shift,
+        painted.tiles,
         np.array(
             [
                 look.texture,
@@ -284,8 +354,11 @@ def photograph(wall: DrawnWall, shot: Shot, look: Look, placed: Placed, rng) -> 
             ]
         ),
         linear(look.mortar),
-        sheet,
+        np.array([placed.x, placed.y, np.cos(tilt), np.sin(tilt), *placed.centre, placed.per_mm]),
         0.03 + 0.82 * linear(placed.page),
+        wall.waves,
+        np.array(wall.ends, float),
+        linear(look.around),
     )
     return develop(out, shot, rng)
 
@@ -297,6 +370,8 @@ def develop(light: np.ndarray, shot: Shot, rng) -> np.ndarray:
     way = rng.uniform(0, 2 * np.pi)
     fall = 1 + shot.falloff * (0.6 * (np.cos(way) * x + np.sin(way) * y) - 0.4 * (x**2 + y**2))
     light = cv2.GaussianBlur(light * fall[..., None], (0, 0), shot.blur)
+    if any(shot.smear):
+        light = cv2.filter2D(light, -1, streak(*shot.smear))
     light *= 0.42 / np.percentile(light[::8, ::8], 85)
     grain = rng.standard_normal(light.shape, np.float32)
     light += grain * shot.noise * np.sqrt(np.maximum(light, 0) * 0.5 + 0.02)
@@ -304,3 +379,15 @@ def develop(light: np.ndarray, shot: Shot, rng) -> np.ndarray:
     tone -= shot.contrast * np.sin(2 * np.pi * tone) / (2 * np.pi)
     tone += shot.sharpen * (tone - cv2.GaussianBlur(tone, (0, 0), 1.2))
     return (np.clip(tone, 0, 1) * 255 + 0.5).astype(np.uint8)
+
+
+def streak(x: float, y: float) -> np.ndarray:
+    """Kernel of a picture that moves by (x, y) pixels while the shutter is open."""
+    half = int(np.ceil(max(abs(x), abs(y)) / 2)) + 1
+    kernel = np.zeros((2 * half + 1, 2 * half + 1), np.float32)
+    for t in np.linspace(-0.5, 0.5, 65):
+        px, py = half + t * x, half + t * y
+        i, j = int(py), int(px)
+        fy, fx = py - i, px - j
+        kernel[i : i + 2, j : j + 2] += np.outer([1 - fy, fy], [1 - fx, fx])
+    return kernel / kernel.sum()

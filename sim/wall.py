@@ -3,7 +3,7 @@
 x runs to the right and y runs down. A brick is a rectangle that can be turned a little.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -36,6 +36,8 @@ class DrawnWall:
     rough: np.ndarray  # n x 4 x ROUGH: top, bottom, left, right; positive is outwards
     faulty: np.ndarray  # n: True for the bricks laid clearly wrong
     spec: Spec
+    ends: tuple = (-np.inf, np.inf, -np.inf, np.inf)  # left, right, top, bottom of the wall
+    waves: np.ndarray = field(default_factory=lambda: np.zeros((0, 4)))  # see `bulge`
 
 
 def row(spec: Spec, number: int, x0: float, x1: float, rng) -> list[tuple[float, float]]:
@@ -117,3 +119,12 @@ def rough_edges(boxes, amount, rng, corner=8.0) -> np.ndarray:
     depth, width = rng.uniform(2, 6, chipped.shape), rng.uniform(3, 7, chipped.shape)
     chip = depth[..., None] * np.exp(-0.5 * ((at - middle[..., None]) / width[..., None]) ** 2)
     return rough - np.where(chipped[..., None], chip, 0)
+
+
+def bulge(amount: float, rng, shortest: float = 1500, longest: float = 5000) -> np.ndarray:
+    """A wall that is not quite flat: waves of height, x and y pace, start; millimetres."""
+    length, way = rng.uniform(shortest, longest, 4), rng.uniform(0, np.pi, 4)
+    pace = 2 * np.pi / length
+    start = rng.uniform(0, 2 * np.pi, 4)
+    height = np.full(4, amount * np.sqrt(2 / 4))
+    return np.column_stack([height, pace * np.cos(way), pace * np.sin(way), start])

@@ -1,11 +1,17 @@
 """The measured wall: bricks as rectangles, joints as the gaps between them, and what is off."""
 
-from dataclasses import dataclass, field
+from collections import defaultdict
+from dataclasses import dataclass, field, replace
 
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import breadth_first_order, minimum_spanning_tree
+from scipy.spatial import Delaunay
 
+NEAR = 1200.0  # millimetres of a course on each side of a brick that tell where it should be
+SLIGHT = 0.05  # points that count for less than this do not count as points
 THICKEST = 31  # millimetres; anything thinner than this can be a joint
-COMMON = 0.4  # millimetres by which the joints of a photo can be off together: light, dirt, wear
+COMMON = 0.15  # millimetres by which the joints of a photo can be off together: light, dirt, wear
 
 
 @dataclass(frozen=True)
@@ -52,6 +58,43 @@ class Fault:
     amount: float  # millimetres
 
 
+def counted(bricks: list[Brick]) -> list[Brick]:
+    """The same bricks with their numbers: courses from the top, bricks from the left.
+
+    A course may rise or sink by more than its height over a long wall, and some courses have no
+    brick here. So each brick is counted from a neighbour, and the count goes from brick to brick
+    by the steps that leave the least doubt.
+    """
+    places = np.array([[b.x, b.y] for b in bricks])
+    length, height = np.median([[b.width, b.height] for b in bricks], axis=0)
+    one, other = _neighbours(places * [height / length, 1])
+    along, down = np.abs(places[other] - places[one]).T
+    next_course = (along < length) & (down > 0.7 * height) & (down < 1.7 * height)
+    step = np.median(down[next_course]) if next_course.any() else 1.2 * height
+    steps = down / step
+    doubt = np.abs(steps - np.round(steps)) + 0.1 * (steps + along / length)
+    tree = minimum_spanning_tree(coo_matrix((doubt, (one, other)), shape=(len(bricks),) * 2))
+    order, before = breadth_first_order(tree, 0, directed=False)
+    course = np.zeros(len(bricks), int)
+    for k in order[1:]:
+        course[k] = course[before[k]] + round((places[k, 1] - places[before[k], 1]) / step)
+    course += 1 - course.min()
+    number, count = np.zeros(len(bricks), int), defaultdict(int)
+    for k in np.argsort(places[:, 0]):
+        count[course[k]] += 1
+        number[k] = count[course[k]]
+    pairs = zip(bricks, course.tolist(), number.tolist(), strict=True)
+    return [replace(brick, course=c, number=n) for brick, c, n in pairs]
+
+
+def _neighbours(places: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Pairs of places with none between them, enough to get from each place to all others."""
+    far = 1e6 * np.array([[-1, -1], [2, -1], [-1, 2]])  # with these, places on one line will do
+    corners = Delaunay(np.vstack([places, far])).simplices
+    sides = np.sort(np.vstack([corners[:, [0, 1]], corners[:, [1, 2]], corners[:, [0, 2]]]), axis=1)
+    return tuple(np.unique(sides[sides[:, 1] < len(places)], axis=0).T)
+
+
 def joints_between(bricks: list[Brick]) -> list[Joint]:
     """Every gap between neighbours. The width is the average along the shared side."""
     courses: dict[int, list[Brick]] = {}
@@ -87,11 +130,7 @@ def joints_between(bricks: list[Brick]) -> list[Joint]:
 
 
 def _joint_error(one: float, other: float) -> float:
-    """Neighbouring points of a side are off together, so they count for less: hence the 2.
-
-    Both numbers were set on drawn walls, by comparing the stated error with the real one.
-    """
-    return float(np.hypot(COMMON, 2 * np.hypot(one, other)))
+    return float(np.hypot(COMMON, np.hypot(one, other)))
 
 
 def usual(joints: list[Joint], kind: str) -> float:
@@ -100,18 +139,25 @@ def usual(joints: list[Joint], kind: str) -> float:
 
 
 def out_of_line(bricks: list[Brick]) -> dict[Brick, tuple[float, float]]:
-    """How far each brick sits below the straight line through its course (negative: above),
-    and how much lower than that line its right end hangs."""
+    """How far each brick sits below the line through its course near by (negative: above),
+    and how much lower than that line its right end hangs.
+
+    A long course rises and falls slowly, which is no fault: near bricks count for more.
+    """
+    courses = defaultdict(list)
+    for b in bricks:
+        courses[b.course].append(b)
     offsets = {}
-    for number in {b.course for b in bricks}:
-        row = [b for b in bricks if b.course == number]
+    for row in courses.values():
         if len(row) < 4:
             continue
         x, y = np.array([[b.x, b.y] for b in row]).T
-        middle, slope, _ = straight_line(x, y)
         for b in row:
-            low = b.y - middle - slope * (b.x - x.mean())
-            offsets[b] = float(low), float(b.drop - slope * b.width)
+            share = np.clip(1 - ((x - b.x) / NEAR) ** 2, 0, None) ** 2
+            if (share > SLIGHT).sum() < 4:
+                share = None
+            height, slope, _ = straight_line(x - b.x, y, share)
+            offsets[b] = b.y - height, b.drop - slope * b.width
     return offsets
 
 
@@ -126,18 +172,22 @@ def find_faults(bricks: list[Brick], limit: float) -> list[Fault]:
     return sorted(faults, key=lambda f: -f.amount)
 
 
-def straight_line(x: np.ndarray, y: np.ndarray) -> tuple[float, float, float]:
-    """Line through points with some wild ones: height at the mean x, slope, standard error."""
-    x = x - x.mean()
-    weight = np.ones(len(x))
-    middle, slope, spread = float(np.median(y)), 0.0, 0.0
+def straight_line(
+    x: np.ndarray, y: np.ndarray, share: np.ndarray | None = None
+) -> tuple[float, float, float]:
+    """Line through points with some wild ones: height at x = 0, slope, standard error.
+
+    `share` says how much each point counts, from 0 to 1.
+    """
+    share = np.ones(len(x)) if share is None else share
+    weight, height, slope, spread = share, 0.0, 0.0, 0.0
     for _ in range(12):
         total = weight.sum()
         mx, my = (weight * x).sum() / total, (weight * y).sum() / total
         square = (weight * (x - mx) ** 2).sum()
         slope = (weight * (x - mx) * (y - my)).sum() / square if square > 0 else 0.0
-        middle = my - slope * mx
-        rest = y - middle - slope * x
-        spread = max(1.4826 * np.median(np.abs(rest)), 0.05)
-        weight = np.clip(1 - (rest / (4.5 * spread)) ** 2, 0, None) ** 2 + 1e-9
-    return float(middle), float(slope), float(spread / np.sqrt(max((weight > 0.1).sum(), 1)))
+        height = my - slope * mx
+        rest = y - height - slope * x
+        spread = max(1.4826 * np.median(np.abs(rest[share > SLIGHT])), 0.05)
+        weight = share * (np.clip(1 - (rest / (4.5 * spread)) ** 2, 0, None) ** 2 + 1e-9)
+    return float(height), float(slope), float(spread / np.sqrt(max((weight > 0.1).sum(), 1)))

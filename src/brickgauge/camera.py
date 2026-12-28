@@ -11,6 +11,8 @@ from scipy.optimize import least_squares
 
 from brickgauge.sheet import ACROSS, CROSSES
 
+_MOST_ROWS = 32000  # OpenCV samples at most 32766 rows at a time
+
 
 @dataclass(frozen=True)
 class Camera:
@@ -26,6 +28,12 @@ class Camera:
     def scale(self) -> float:
         """Pixels per millimetre on the wall straight ahead."""
         return self.focal / self.distance
+
+    @property
+    def slant(self) -> float:
+        """Degrees by which the camera looks at the wall from the side."""
+        turn = cv2.Rodrigues(np.array(self.turn, float))[0]
+        return float(np.degrees(np.arccos(turn[2, 2])))
 
     def to_photo(self, points) -> np.ndarray:
         points = np.asarray(points, float)
@@ -62,21 +70,29 @@ class Camera:
     def look(self, photo: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
         """Colour of the photo at points of the wall; NaN outside the photo."""
         at = self.to_photo(np.stack(np.broadcast_arrays(x, y), -1)).astype(np.float32)
-        return cv2.remap(
-            photo, at[..., 0], at[..., 1], cv2.INTER_CUBIC, None, cv2.BORDER_CONSTANT, (np.nan,) * 4
-        )
+        blank = (np.nan,) * 4
+        parts = [
+            cv2.remap(photo, *cv2.split(part), cv2.INTER_CUBIC, None, cv2.BORDER_CONSTANT, blank)
+            for part in np.array_split(at, len(at) // _MOST_ROWS + 1)
+        ]
+        return np.concatenate(parts)
 
 
-def from_sheet(crosses: np.ndarray, size, focal: float, across: float = ACROSS) -> Camera:
-    """First guess from the printed sheet alone; the wall takes the axes of the sheet."""
+def place(wall: np.ndarray, pixels: np.ndarray, size, focal: float) -> Camera:
+    """First guess of where a camera stood, from pixels whose place on the wall is known."""
     start = Camera(tuple(size), focal)
-    solid = np.column_stack([CROSSES * across / ACROSS, np.zeros(4)])
+    solid = np.column_stack([wall, np.zeros(len(wall))])
     lens = np.array([[focal, 0, start._middle[0]], [0, focal, start._middle[1]], [0, 0, 1]])
-    _, turn, move = cv2.solvePnP(solid, crosses, lens, None, flags=cv2.SOLVEPNP_IPPE)
+    _, turn, move = cv2.solvePnP(solid, pixels, lens, None, flags=cv2.SOLVEPNP_IPPE)
     eye = -cv2.Rodrigues(turn)[0].T @ move.ravel()
     return replace(
         start, turn=tuple(turn.ravel()), x=float(eye[0]), y=float(eye[1]), distance=float(-eye[2])
     )
+
+
+def from_sheet(crosses: np.ndarray, size, focal: float, across: float = ACROSS) -> Camera:
+    """First guess from the printed sheet alone; the wall takes the axes of the sheet."""
+    return place(CROSSES * across / ACROSS, crosses, size, focal)
 
 
 def refine(
@@ -87,7 +103,6 @@ def refine(
     across: float,
     focal_error: float,
     level_error: float = 1.0,
-    upright_error: float = 0.7,
 ) -> Camera:
     """Turns the camera until the courses run level and the sides of the bricks upright.
 
@@ -99,7 +114,7 @@ def refine(
     group = np.repeat(np.arange(len(level) + len(upright)), [len(g) for g in level + upright])
     count = np.bincount(group)
     is_level = group < len(level)
-    error = np.where(is_level, level_error, upright_error)[:, None] * camera.scale
+    error = np.where(is_level, level_error, 0.7)[:, None] * camera.scale
     printed = CROSSES * across / ACROSS
 
     def build(p) -> Camera:

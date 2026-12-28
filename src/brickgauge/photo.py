@@ -10,6 +10,7 @@ register_heif_opener()  # iPhones save HEIC
 USUAL_FOCAL = 26.0  # main camera of most phones, as millimetres on 35 mm film
 _LARGEST = 4500  # pixels; more only makes everything slower
 _EXIF, _FOCAL_35MM = 0x8769, 41989
+_SOFTWARE = 0x0131
 
 _step = np.arange(256) / 255
 LINEAR = np.where(_step <= 0.04045, _step / 12.92, ((_step + 0.055) / 1.055) ** 2.4)
@@ -30,3 +31,21 @@ def load(path) -> tuple[np.ndarray, float, bool]:
 
 def to_linear(picture: np.ndarray) -> np.ndarray:
     return LINEAR.astype(np.float32)[picture]
+
+
+def encode(light: np.ndarray) -> np.ndarray:
+    """Linear light as a file holds it, both from 0 to 1."""
+    light = np.clip(light, 0, 1)
+    return np.where(light < 0.0031308, 12.92 * light, 1.055 * light ** (1 / 2.4) - 0.055)
+
+
+def save_result(picture: Image.Image, path) -> None:
+    """Writes a picture that says in its file that it is no photo."""
+    exif = Image.Exif()
+    exif[_SOFTWARE] = "brickgauge"
+    picture.save(path, quality=92, exif=exif)
+
+
+def is_result(path) -> bool:
+    with Image.open(path) as image:
+        return image.getexif().get(_SOFTWARE) == "brickgauge"

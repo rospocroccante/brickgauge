@@ -1,9 +1,9 @@
 [project]
 name = "brickgauge"
 version = "0.1.0"
-description = "Measures the joints of a brick wall, in millimetres, from one photo"
+description = "Measures the joints of a brick wall, in millimetres, from photos"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.13"
 license = "MIT"
 dependencies = [
     "numpy>=2.0",

@@ -11,7 +11,7 @@ from brickgauge.wall import find_faults, out_of_line, usual
 
 NARROW, NORMAL, WIDE = np.array([[36, 92, 190], [240, 238, 230], [205, 52, 30]], float)
 _FAULT = (250, 200, 0)
-_WIDTH = 2400  # pixels of the marked photo
+_FINEST = 1.6  # pixels to a millimetre of wall in the marked picture, at most
 _KINDS = {"bed": "horizontal joints", "perpend": "vertical joints"}
 
 
@@ -25,7 +25,7 @@ def odd_joints(wall: Measured, limit: float) -> list:
 def summary(wall: Measured, limit: float) -> str:
     lines = [
         f"{len(wall.bricks)} bricks and {len(wall.joints)} joints measured, "
-        f"{wall.left_out} bricks left out (a side was unclear or outside the photo)"
+        f"{wall.left_out} bricks left out (a side was unclear or out of view)"
     ]
     if wall.left_out > len(wall.bricks) / 2:
         lines.append(
@@ -49,7 +49,7 @@ def summary(wall: Measured, limit: float) -> str:
         where = (
             f"course {a.course}, bricks {a.number} and {b.number}"
             if joint.kind == "perpend"
-            else f"between courses {a.course} and {b.course}, under brick {a.number}"
+            else f"between brick {a.number} of course {a.course} and {b.number} of {b.course}"
         )
         side = "wider" if off > 0 else "narrower"
         lines.append(
@@ -106,7 +106,7 @@ def save_table(wall: Measured, path) -> None:
 
 def mark(picture: np.ndarray, wall: Measured, limit: float) -> Image.Image:
     """The photo with its joints coloured by how far they are from the usual width."""
-    shrink = min(1.0, _WIDTH / picture.shape[1])
+    shrink = min(1.0, _FINEST / wall.camera.scale)
     small = cv2.resize(picture, None, fx=shrink, fy=shrink, interpolation=cv2.INTER_AREA)
     marked = (0.7 * small + 0.3 * 255).astype(np.uint8)
 
@@ -123,8 +123,8 @@ def mark(picture: np.ndarray, wall: Measured, limit: float) -> Image.Image:
         around = [spots(fault.brick.corners())]
         cv2.polylines(marked, around, True, (0, 0, 0), 7, cv2.LINE_AA, 4)
         cv2.polylines(marked, around, True, _FAULT, 4, cv2.LINE_AA, 4)
-    foot = np.full((110, marked.shape[1], 3), 255, np.uint8)
-    image = Image.fromarray(np.vstack([marked, foot]))
+    legend = np.asarray(_legend(marked.shape[1], normal, limit, bool(faults)))
+    image = Image.fromarray(np.vstack([marked, legend]))
     pen = ImageDraw.Draw(image)
     font = ImageFont.load_default(size=24)
     for joint, _ in odd_joints(wall, limit):
@@ -133,7 +133,6 @@ def mark(picture: np.ndarray, wall: Measured, limit: float) -> Image.Image:
     for fault in faults:
         x, y = spots(fault.brick.corners()).mean(axis=0) / 16
         _label(pen, (x, y), f"{fault.amount:.1f} {fault.what}", font)
-    _legend(pen, marked.shape[0], normal, limit, font, bool(faults))
     return image
 
 
@@ -150,16 +149,29 @@ def _label(pen, at, text, font) -> None:
     pen.text(at, text, (255, 255, 255), font, anchor="mm")
 
 
-def _legend(pen, top, normal, limit, font, faults) -> None:
-    left, wide, y = 40, 360, top + 20
-    for i in range(wide):
-        pen.line([left + i, y, left + i, y + 28], _colour(2 * i / wide - 1))
-    pen.rectangle([left, y, left + wide, y + 28], outline=(120, 120, 120))
-    for share, text in ((0, f"-{limit:g} mm"), (0.5, "usual"), (1, f"+{limit:g} mm")):
-        pen.text((left + share * wide, y + 50), text, (20, 20, 20), font, anchor="mm")
-    text = "   ".join(f"{_KINDS[k]}: usually {w:.1f} mm" for k, w in normal.items() if w == w)
-    pen.text((left + wide + 90, y + 14), text, (20, 20, 20), font, anchor="lm")
+def _legend(width: int, normal: dict, limit: float, faults: bool) -> Image.Image:
+    """What the colours mean, in letters that grow with the picture."""
+    grow = max(1.0, width / 2400)
+    image = Image.new("RGB", (width, round(110 * grow)), "white")
+    pen = ImageDraw.Draw(image)
+    font = ImageFont.load_default(size=24 * grow)
+
+    def put(x, y, text, anchor):
+        pen.text((x * grow, y * grow), text, (20, 20, 20), font, anchor=anchor)
+
+    def box(x0, y0, x1, y1, colour, line):
+        at = [x0 * grow, y0 * grow, x1 * grow, y1 * grow]
+        pen.rectangle(at, outline=colour, width=round(line * grow))
+
+    for x in range(round(360 * grow)):
+        colour = _colour(x / (180 * grow) - 1)
+        pen.line([40 * grow + x, 20 * grow, 40 * grow + x, 48 * grow], colour)
+    box(40, 20, 400, 48, (120, 120, 120), 1)
+    for x, text in ((40, f"-{limit:g} mm"), (220, "usual"), (400, f"+{limit:g} mm")):
+        put(x, 70, text, "mm")
+    usually = [f"{_KINDS[k]}: usually {w:.1f} mm" for k, w in normal.items() if w == w]
+    put(490, 34, "   ".join(usually), "lm")
     if faults:
-        x = left + wide + 90
-        pen.rectangle([x, y + 40, x + 44, y + 60], outline=_FAULT, width=5)
-        pen.text((x + 60, y + 50), "brick out of line", (20, 20, 20), font, anchor="lm")
+        box(490, 60, 534, 80, _FAULT, 5)
+        put(550, 70, "brick out of line", "lm")
+    return image
